@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Application user profile with strict RBAC role (admin, driver, or passenger).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the user"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "User email address"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "driver", "passenger"],
+          "description": "Assigned role"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Contact phone number"
+        },
+        "assignedBusNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional assigned bus identifier for drivers"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["name", "email", "role", "phone"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin lookup document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email"]
+    },
+    "Route": {
+      "title": "Route",
+      "description": "Transit bus route with assigned driver, bus number, and ordered stop IDs.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "busNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "assignedDriverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "stopIds": {
+          "type": "array",
+          "description": "Ordered list of stop IDs belonging to this route (max 100)"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "busNumber", "assignedDriverId", "stopIds"]
+    },
+    "Stop": {
+      "title": "Stop",
+      "description": "Bus stop along a route with geographic coordinates and sequence order.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "latitude", "longitude", "routeId", "order"]
+    },
+    "BusLocation": {
+      "title": "BusLocation",
+      "description": "Real-time GPS telemetry published by a driver during an active trip.",
+      "type": "object",
+      "properties": {
+        "driverId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "number",
+          "description": "Unix epoch milliseconds of the GPS sample"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "speedKmh": {
+          "type": "number"
+        },
+        "heading": {
+          "type": "number"
+        },
+        "busNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": ["routeId", "latitude", "longitude", "timestamp", "isActive"]
+    },
+    "BusBooking": {
+      "title": "BusBooking",
+      "description": "Passenger bus registration / boarding request linked to a route, bus, and pickup stop.",
+      "type": "object",
+      "properties": {
+        "passengerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "passengerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "passengerPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "busNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "driverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "stopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "seats": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "boarded", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "passengerId",
+        "passengerName",
+        "routeId",
+        "busNumber",
+        "stopId",
+        "stopName",
+        "seats",
+        "status"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles keyed by Firebase Auth UID."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authoritative admin UID registry."
+    },
+    "/routes/{routeId}": {
+      "schema": { "$ref": "#/entities/Route" },
+      "description": "Bus routes managed by admins."
+    },
+    "/stops/{stopId}": {
+      "schema": { "$ref": "#/entities/Stop" },
+      "description": "Ordered transit stops linked to a route."
+    },
+    "/bus_locations/{driverId}": {
+      "schema": { "$ref": "#/entities/BusLocation" },
+      "description": "Live driver GPS position documents keyed by driver UID."
+    },
+    "/bus_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BusBooking" },
+      "description": "Real-time passenger bus registrations and boarding queue."
+    }
+  }
+}

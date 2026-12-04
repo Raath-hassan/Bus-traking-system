@@ -1,0 +1,280 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'zain367ali998@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrapAdminEmail()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    function isDriver() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'driver';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'role', 'phone'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'phone', 'assignedBusNumber', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['admin', 'driver', 'passenger']
+        && data.phone is string && data.phone.size() <= 40
+        && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
+        && (!('assignedBusNumber' in data) || (data.assignedBusNumber is string && data.assignedBusNumber.size() <= 40));
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email'])
+        && data.keys().hasOnly(['email', 'name', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('name' in data) || (data.name is string && data.name.size() <= 120));
+    }
+
+    function isValidRoute(data) {
+      return data.keys().hasAll(['name', 'busNumber', 'assignedDriverId', 'stopIds'])
+        && data.keys().hasOnly(['name', 'busNumber', 'assignedDriverId', 'stopIds', 'color', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.busNumber is string && data.busNumber.size() >= 1 && data.busNumber.size() <= 40
+        && data.assignedDriverId is string && data.assignedDriverId.size() <= 128
+        && data.stopIds is list && data.stopIds.size() <= 100
+        && (data.stopIds.size() == 0 || (data.stopIds[0] is string && data.stopIds[0].size() <= 128))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 20));
+    }
+
+    function isValidStop(data) {
+      return data.keys().hasAll(['name', 'latitude', 'longitude', 'routeId', 'order'])
+        && data.keys().hasOnly(['name', 'latitude', 'longitude', 'routeId', 'order', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.routeId is string && isValidId(data.routeId)
+        && data.order is int && data.order >= 0 && data.order <= 1000;
+    }
+
+    function isValidBusLocation(data) {
+      return data.keys().hasAll(['routeId', 'latitude', 'longitude', 'timestamp', 'isActive'])
+        && data.keys().hasOnly(['driverId', 'routeId', 'latitude', 'longitude', 'timestamp', 'isActive', 'speedKmh', 'heading', 'busNumber', 'driverName', 'updatedAt'])
+        && data.routeId is string && data.routeId.size() <= 128
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.timestamp is number && data.timestamp > 0
+        && data.isActive is bool
+        && (!('driverId' in data) || (data.driverId is string && data.driverId.size() <= 128))
+        && (!('speedKmh' in data) || (data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 300))
+        && (!('heading' in data) || (data.heading is number && data.heading >= 0 && data.heading <= 360))
+        && (!('busNumber' in data) || (data.busNumber is string && data.busNumber.size() <= 40))
+        && (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 120));
+    }
+
+    function isValidBusBooking(data) {
+      return data.keys().hasAll(['passengerId', 'passengerName', 'routeId', 'busNumber', 'stopId', 'stopName', 'seats', 'status'])
+        && data.keys().hasOnly(['passengerId', 'passengerName', 'passengerPhone', 'routeId', 'routeName', 'busNumber', 'driverId', 'stopId', 'stopName', 'seats', 'status', 'createdAt', 'updatedAt'])
+        && data.passengerId is string && isValidId(data.passengerId)
+        && data.passengerName is string && data.passengerName.size() >= 1 && data.passengerName.size() <= 120
+        && (!('passengerPhone' in data) || (data.passengerPhone is string && data.passengerPhone.size() <= 40))
+        && data.routeId is string && isValidId(data.routeId)
+        && (!('routeName' in data) || (data.routeName is string && data.routeName.size() <= 120))
+        && data.busNumber is string && data.busNumber.size() >= 1 && data.busNumber.size() <= 40
+        && (!('driverId' in data) || (data.driverId is string && data.driverId.size() <= 128))
+        && data.stopId is string && isValidId(data.stopId)
+        && data.stopName is string && data.stopName.size() >= 1 && data.stopName.size() <= 120
+        && data.seats is int && data.seats >= 1 && data.seats <= 10
+        && data.status in ['waiting', 'boarded', 'completed', 'cancelled'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // users/{uid}: PII protected; user can read own profile, self-register as passenger or driver (never admin), cannot escalate role.
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && incoming().role in ['passenger', 'driver']
+            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUser(incoming())
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt'])
+              || (
+                existing().role == 'driver'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'assignedBusNumber', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // admins/{uid}: Trusted admin registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && (isAdmin() || (isOwner(uid) && isBootstrapAdminEmail()));
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // routes/{routeId}: Signed-in users can read; only admin can write
+    match /routes/{routeId} {
+      allow get: if isValidId(routeId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(routeId) && isAdmin() && isValidRoute(incoming());
+      allow update: if isValidId(routeId) && isAdmin() && isValidRoute(incoming());
+      allow delete: if isValidId(routeId) && isAdmin();
+    }
+
+    // stops/{stopId}: Signed-in users can read; only admin can write
+    match /stops/{stopId} {
+      allow get: if isValidId(stopId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(stopId)
+        && isAdmin()
+        && isValidStop(incoming())
+        && exists(/databases/$(database)/documents/routes/$(incoming().routeId));
+      allow update: if isValidId(stopId) && isAdmin() && isValidStop(incoming());
+      allow delete: if isValidId(stopId) && isAdmin();
+    }
+
+    // bus_locations/{driverId}: Signed-in users can read; drivers can write only their own doc
+    match /bus_locations/{driverId} {
+      allow get: if isValidId(driverId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(driverId)
+        && isSignedIn()
+        && isValidBusLocation(incoming())
+        && (isAdmin() || (isOwner(driverId) && isDriver()));
+      allow update: if isValidId(driverId)
+        && isSignedIn()
+        && isValidBusLocation(incoming())
+        && (isAdmin() || (isOwner(driverId) && isDriver()));
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    // bus_bookings/{bookingId}: Passengers create/cancel own registrations; drivers & admins read route queue and update boarding status
+    match /bus_bookings/{bookingId} {
+      allow get: if isValidId(bookingId)
+        && isSignedIn()
+        && (
+          existing().passengerId == request.auth.uid
+          || existing().driverId == request.auth.uid
+          || isDriver()
+          || isAdmin()
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.passengerId == request.auth.uid
+          || resource.data.driverId == request.auth.uid
+          || isDriver()
+          || isAdmin()
+        );
+      allow create: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBusBooking(incoming())
+        && incoming().passengerId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/routes/$(incoming().routeId))
+        && exists(/databases/$(database)/documents/stops/$(incoming().stopId));
+      allow update: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBusBooking(incoming())
+        && incoming().passengerId == existing().passengerId
+        && incoming().routeId == existing().routeId
+        && incoming().stopId == existing().stopId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status in ['waiting', 'boarded']
+            && (
+              (
+                existing().passengerId == request.auth.uid
+                && existing().status == 'waiting'
+                && incoming().status == 'cancelled'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+              || (
+                (existing().driverId == request.auth.uid || isDriver())
+                && (
+                  (existing().status == 'waiting' && incoming().status == 'boarded')
+                  || (existing().status == 'boarded' && incoming().status == 'completed')
+                )
+                && (!('driverId' in incoming()) || incoming().driverId == existing().driverId || incoming().driverId == request.auth.uid)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverId', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Connection test probe
+    match /test/{docId} {
+      allow get: if isSignedIn();
+    }
+  }
+}

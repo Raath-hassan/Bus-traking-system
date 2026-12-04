@@ -1,0 +1,6 @@
+{
+  "name": "TransitPulse — Smart Bus Tracking System",
+  "description": "Real-time smart bus tracking system with passenger OpenStreetMap live map, driver GPS telemetry, and web fleet admin dashboard.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
